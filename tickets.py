@@ -61,6 +61,14 @@ class TicketStore:
         """)
         return [dict(row) for row in rows]
 
+    def usage_history(self):
+        """Older tickets have no metrics. Never include message content in this view."""
+        rows = self.db.execute("SELECT id, created, decision FROM tickets ORDER BY id DESC")
+        return [
+            {"id": row["id"], "created": row["created"], **usage}
+            for row in rows if (usage := json.loads(row["decision"]).get("usage"))
+        ]
+
     def get(self, ticket_id):
         row = self.db.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
         if row is None:

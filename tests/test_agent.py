@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import agent
+from ml.predict import ModelUnavailable
 
 
 class TriageTests(unittest.TestCase):
@@ -60,3 +61,23 @@ class TriageTests(unittest.TestCase):
     def test_local_mode_never_calls_gemini(self, call):
         agent.run_triage_agent("Payment failed", use_gemini=False)
         call.assert_not_called()
+
+    @patch.object(agent, "GEMINI_API_KEY", "test-only")
+    @patch.object(agent, "_call_gemini_triage")
+    @patch.object(agent, "load_models", side_effect=ModelUnavailable("sensitive diagnostic"))
+    def test_failed_local_ml_stays_offline(self, load, gemini):
+        result = agent.run_triage_agent("Payment failed", mode="Local ML")
+        self.assertEqual(result["category"], "billing")
+        self.assertEqual(result["usage"]["route"], "Fallback")
+        self.assertEqual(result["usage"]["errors"], ["local_ml"])
+        self.assertEqual(result["next_tool"], "human_escalation_tool")
+        self.assertNotIn("sensitive diagnostic", json.dumps(result))
+        gemini.assert_not_called()
+
+    @patch.object(agent, "load_models", return_value={})
+    @patch.object(agent, "predict_labels", return_value={"category": "technical", "priority": "P0"})
+    def test_ml_critical_when_rules_are_routine(self, predict, load):
+        result = agent.run_triage_agent("Service disruption", mode="Local ML", use_gemini=False)
+        self.assertEqual(result["priority"], "P0")
+        self.assertEqual(result["next_tool"], "human_escalation_tool")
+        self.assertEqual(result["usage"]["route"], "Local ML")

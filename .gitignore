@@ -8,3 +8,8 @@ __pycache__/
 *.sqlite*
 *.db
 *.db-*
+/data/raw/
+/data/processed/
+/data/reviews/
+/models/
+/reports/local/

@@ -1,0 +1,143 @@
+split	category	priority	message	paraphrase
+train	account	P0	My account was hacked last night	A hacker is using my profile
+train	account	P0	An intruder changed my password	Someone else has taken over my account
+train	account	P0	There is an unauthorized login from a new device	I see suspicious logins that were not me
+train	account	P0	Someone changed my recovery email without permission	A stranger replaced my account phone number
+train	account	P0	My password has been stolen	My sign in credentials are compromised
+train	account	P0	Someone is impersonating me on my account	My profile was hijacked and used to send spam
+train	billing	P0	I see fraudulent charges on my card	Please stop this fraud on my bank statement
+train	billing	P0	Someone is making purchases without my permission	These payments are unauthorized
+train	billing	P0	Money is being stolen from my wallet	A stranger is emptying my balance right now
+train	billing	P0	My card details leaked and someone is using them	My payment details were exposed in a breach
+train	technical	P0	The entire platform is down for all users	Complete outage affecting every customer
+train	technical	P0	Our production server is offline and everyone is blocked	All sites are unreachable across the company
+train	technical	P0	Every team is losing files after the update	Mass data loss across all our projects
+train	technical	P0	The app exposes private documents of other users	Security breach in the document viewer
+train	technical	P0	All users cannot access the dashboard	No one at our company can open the website
+train	technical	P0	Our entire network has stopped working	Everything is down across all regions
+train	delivery	P0	Someone fraudulently redirected my shipment	My parcel address was changed without permission
+train	refund	P0	A stranger requested a fraudulent refund from my account	Someone is diverting my refund to a stolen card
+train	account	P1	My OTP never arrives so I cannot log in	Login blocked because I do not get verification codes
+train	account	P1	Reset password link keeps failing	Password recovery returns an error every time
+train	account	P1	My account is locked and I need access	I am blocked from signing in
+train	account	P1	My identity verification fails repeatedly	I cannot finish verification after five tries
+train	account	P1	Sign in sends me back to login every time	Stuck in a login loop and cannot get in
+train	billing	P1	Money was deducted but the order failed	I paid and no order was created
+train	billing	P1	The same purchase appears twice on my statement	You charged me twice for one item
+train	billing	P1	Card payment failed but I was debited	Checkout failed and money is gone
+train	billing	P1	I was overcharged on my monthly invoice	The bill shows the wrong amount
+train	billing	P1	My payment is stuck in pending	Payment was declined on every attempt
+train	technical	P1	The app crashes every time I attach a file	Uploading a photo keeps crashing the app
+train	technical	P1	Website freezes when I try to save	The save button has stopped working
+train	technical	P1	I keep getting an error during installation	The installer fails every time
+train	technical	P1	Sync stopped working after the latest update	My files will not sync between devices
+train	technical	P1	The app keeps closing on launch	Application crashes as soon as I open it
+train	technical	P1	I cannot export a report due to a server error	Report download fails repeatedly
+train	technical	P1	My screen stays blank after loading	Nothing loads in my browser after the update
+train	delivery	P1	Package is four days late	Shipment delayed well past the promised date
+train	delivery	P1	The technician missed my appointment	Nobody turned up for the scheduled visit
+train	delivery	P1	Order marked delivered but missing	My parcel never arrived despite delivery confirmation
+train	delivery	P1	The courier sent my package to the wrong house	My delivery went to a different address
+train	refund	P1	Refund overdue by a month	I still have no refund after the deadline passed
+train	refund	P1	My return keeps getting rejected by mistake	Refund failed twice after the return was accepted
+train	account	P2	How do I change my profile picture	Please update the name on my account
+train	account	P2	I want to edit my contact email	Where can I change my mobile number
+train	account	P2	Can I enable two step verification	How do I set a new password
+train	billing	P2	Please send a copy of my invoice	Where can I download a receipt
+train	billing	P2	What payment methods are accepted	Can I pay by bank transfer
+train	billing	P2	How do I update my billing address	Please change my card for future payments
+train	general	P2	How much is the premium plan	Can you explain your pricing options
+train	general	P2	When are your support hours	What time do you open on weekends
+train	general	P2	Can I talk to a human agent	Where can I find customer support
+train	general	P2	Do you have a free trial	What is included in the basic package
+train	general	P2	I would like to leave feedback	How can I suggest a new feature
+train	refund	P2	Can I cancel my subscription and get a refund	I want my money back for a cancelled order
+train	refund	P2	How long does a refund usually take	What is your return policy
+train	refund	P2	Please check the refund status for my return	I requested a refund yesterday and want an update
+train	delivery	P2	How do I track delivery	Can I get my tracking number
+train	delivery	P2	What are the available shipping options	Do you deliver on Saturdays
+train	technical	P2	How can I install the desktop app	Which browser versions does the app support
+train	technical	P2	How do I turn off automatic updates	Where can I see the app version
+validation	technical	P0	Our whole office is offline after a major outage	The website is down for every employee
+validation	account	P0	My email was compromised and someone has control of my account	A hacker locked me out of my profile
+validation	billing	P0	These transactions look like fraud	Unapproved payments are draining my account
+validation	technical	P0	Private customer files are visible to everyone	Our app is leaking customer data
+validation	delivery	P1	Order still in transit two weeks late	Courier missed the promised delivery day
+validation	billing	P1	I paid yesterday but the balance did not update	Money deducted and my plan is still inactive
+validation	technical	P1	Video playback crashes every few minutes	The player keeps freezing halfway through
+validation	account	P1	I am stuck at the login verification page	I cannot get past the OTP screen
+validation	refund	P1	The promised refund is three weeks late	Refund is stuck after multiple calls
+validation	refund	P2	May I return a gift for credit	Is a refund possible for an unopened product
+validation	general	P2	Do you offer a discount for students	Are there any special plans for schools
+validation	billing	P2	How do I find an old invoice	Can I get receipts from last year
+validation	delivery	P2	Can I choose a delivery slot	Is it possible to book a courier for Friday
+validation	account	P2	Can I link another email address	How do I add a second phone to my account
+test	account	P0	I got a login alert and now a stranger controls my profile	Someone broke into my account while I was asleep
+test	billing	P0	Freeze my card immediately because of fraudulent purchases	My wallet shows unauthorized debits this morning
+test	technical	P0	Every customer gets a 503 and the service is offline	The portal is down for our entire team
+test	technical	P0	The latest release wiped all customer records	Everyone lost their data after the migration
+test	account	P0	My access token was stolen and used by someone else	An attacker is using my compromised account
+test	billing	P1	The bank debited me but the cart still says unpaid	My payment went through without an order confirmation
+test	technical	P1	The mobile app shuts down whenever I scan a code	Scanner feature keeps crashing on my tablet
+test	delivery	P1	Our installation appointment passed with no visit	I waited for the engineer yesterday and nobody arrived
+test	account	P1	Verification SMS is missing and I am locked out	Login code never comes through on my phone
+test	refund	P1	The store issued a refund for half the agreed amount	I got the wrong amount back after returning everything
+test	technical	P1	Search gives an error for every query	The search box stopped responding yesterday
+test	general	P2	How can I compare monthly and annual plans	What is the yearly price of premium membership
+test	refund	P2	I changed my mind and would like a refund	May I cancel my purchase for a full reimbursement
+test	account	P2	Please correct my date of birth on my profile	Where do I edit my account details
+test	delivery	P2	Can you ship to a pickup point	Is express delivery available in my area
+test	billing	P2	Can my invoice include my tax number	Please add the company name to the receipt
+test	technical	P2	Does the app work on Linux	Which operating systems can run the software
+train	account	P0	Somebody disabled my two factor authentication without my consent	I received a notice that MFA was removed and I never did it
+train	account	P0	I clicked a phishing link and gave away my login	A fake support agent has my sign in code
+train	account	P0	There is a new administrator in my workspace that I did not add	Unknown people now have admin access to our account
+train	account	P0	My sessions are being used from another country	An unfamiliar device is logged in as me and I cannot remove it
+train	billing	P0	Thousands of cards were billed incorrectly today	Every subscriber was charged ten times in the past hour
+train	billing	P0	Please stop the unauthorized recurring withdrawals	I did not approve these repeated debits
+train	billing	P0	Money is moving out of our business account right now without consent	Block the transfer immediately before the thief takes our money
+train	technical	P0	Production is unavailable to the whole company since deployment	The live service is offline company wide and there is no workaround
+train	technical	P0	Our live database is corrupt and we cannot process any transactions	All customer orders are disappearing from production
+train	technical	P0	All requests to the API are timing out across every region	Total API outage affecting all customers
+train	technical	P0	Our users can see each other's personal information	The app displays other customers' private details
+train	technical	P0	All terminals at all branches are offline and trading is halted	Every branch is unable to operate due to a system failure
+train	technical	P0	No one can use the service since this morning and business has stopped	The production environment is completely unavailable
+train	technical	P0	There is a critical security incident on the server	An attacker is deleting files from our shared storage
+train	technical	P0	The entire site is unreachable after a failed release	Major outage since the upgrade and no users can connect
+train	technical	P0	All company devices show a ransom demand	Our production files have been encrypted by ransomware
+train	account	P1	The authenticator rejects each code I type	The verification app generates codes but none are accepted
+train	account	P1	I was signed out after changing my phone and cannot get back in	Locked out after losing access to my old mobile
+train	account	P1	Every attempt to register ends with an invalid email warning	Sign up keeps failing on the last step
+train	billing	P1	The discount was ignored when you billed me	Charged full price despite applying a valid coupon
+train	billing	P1	My monthly subscription renewed after I cancelled it	Why am I still being billed after closing my membership
+train	delivery	P1	The box reached me with several items missing	Only part of my shipment arrived
+train	delivery	P1	The driver left my parcel outside in the rain and it is damaged	My order was broken in transit
+train	delivery	P1	The pickup driver did not come for my collection	I missed work waiting for a scheduled pickup that never happened
+train	refund	P1	The refund portal will not accept my return request	I cannot get the return label because the refund form keeps failing
+train	refund	P1	Please investigate why my refund was reversed	The approved reimbursement was unexpectedly cancelled
+train	technical	P1	I get an internal server error on the settings page	Only the settings screen returns HTTP 500
+train	technical	P1	The application is very slow on one of my devices	The app takes several minutes to respond on my laptop
+train	technical	P1	Notifications have stopped arriving since I installed the patch	The latest build broke push alerts for me
+train	technical	P1	My microphone is silent during video calls	Audio cuts out in meetings even after restarting
+train	technical	P1	An error prevents me from opening the attachment	I can't preview PDFs anymore in the app
+train	technical	P1	Drag and drop no longer works on the board	Moving a task between columns freezes my browser
+train	technical	P1	When I try to print from the application nothing happens	The print window closes before I can select a printer
+train	technical	P1	The background job is stuck and I cannot submit my report	My batch job keeps failing with an exception
+train	technical	P1	I cannot connect the app to our calendar	The calendar integration stopped syncing events
+train	technical	P1	The latest build won't let me create new projects	Clicking create project returns a blank page
+train	account	P2	Can I add a colleague to my workspace	How do I manage permissions for my account
+train	account	P2	Where do I see devices signed into my account	How can I check my recent login activity
+train	billing	P2	Do you charge tax on international purchases	How is tax calculated on subscriptions
+train	billing	P2	Where do I check the next billing date	When will my card be charged for renewal
+train	delivery	P2	Can I reschedule my installation appointment	I would like to move my service visit to next week
+train	delivery	P2	Where do I add instructions for the driver	Can my parcel be left with the building manager
+train	refund	P2	Can exchanges be requested without a receipt	How long is the return window for sale items
+train	refund	P2	Do refunds go back to my original payment method	Can I receive store credit instead of a refund
+train	general	P2	Do you have an office near my city	Where can I find your store locations
+train	general	P2	How do I unsubscribe from promotional messages	Please remove me from the newsletter
+train	general	P2	What is the difference between team and individual membership	How many users can join a family plan
+train	general	P2	Where can I read your privacy policy	How long do you retain customer records
+train	technical	P2	Where can I find the API documentation	How do I connect the app to an external tool
+train	technical	P2	Can I use the app in dark mode	How can I change the font size in the browser interface
+train	technical	P2	How do I back up my workspace files	Where can I export application data
+train	technical	P2	Does the mobile app support offline use	Can I open files without an internet connection

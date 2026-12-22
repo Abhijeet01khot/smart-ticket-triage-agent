@@ -8,6 +8,8 @@ import streamlit as st
 
 from agent import CATEGORIES, GEMINI_API_KEY, PRIORITIES, run_triage_agent
 from evaluation import evaluate, examples
+from gemini_runtime import ERROR_MESSAGES, GeminiSession, RequestLimits
+from ml.predict import ModelUnavailable, load_models
 from tickets import STATUSES, TicketStore
 
 st.set_page_config(page_title="Smart Ticket · Support", page_icon=":material/confirmation_number:",
@@ -18,6 +20,7 @@ PAGES = {
     "New ticket": "add_circle",
     "Dashboard": "space_dashboard",
     "Ticket queue": "inbox",
+    "API usage": "monitoring",
     "Evaluation": "science",
 }
 COLORS = {"P0": "red", "P1": "orange", "P2": "blue"}
@@ -25,6 +28,15 @@ SAMPLE_NAMES = [
     "Missing order", "Login issue", "App crash", "Missed appointment", "Account takeover",
     "Pricing question", "Refund request", "Website outage", "Duplicate charge", "Profile update",
 ]
+
+
+@st.cache_resource
+def request_limits():
+    def read_limit(key, default):
+        value = os.getenv(key, "").strip()
+        return int(value) if len(value) <= 5 and value.isdecimal() and 0 < int(value) <= 10000 else default
+
+    return RequestLimits(read_limit("GEMINI_USER_RPM", 5), read_limit("GEMINI_APP_RPM", 10))
 
 
 def ticket_code(number):
@@ -67,6 +79,17 @@ def new_ticket(store):
         sample = st.selectbox("Start with an example", ["Write my own", *samples])
         request = samples.get(sample, {})
         metadata = request.get("metadata", {})
+        modes = []
+        try:
+            load_models()
+        except ModelUnavailable:
+            st.caption("Local ML is unavailable. Auto will use offline rules and flag tickets for review.")
+        else:
+            modes.append("Local ML")
+        if GEMINI_API_KEY or not modes:
+            modes.append("Auto")
+        if GEMINI_API_KEY:
+            modes.append("Gemini")
         with st.form(f"intake-{sample}"):
             message = st.text_area("Message", request.get("ticket_text", ""), height=150,
                                    placeholder="Describe what happened and who is affected.",
@@ -78,21 +101,27 @@ def new_ticket(store):
             channel = middle.selectbox("Channel", channels, channels.index(metadata.get("channel", "app")))
             previous = right.number_input("Previous tickets", min_value=0,
                                           value=metadata.get("previous_tickets", 0))
-            use_gemini = st.toggle("Use Gemini", value=bool(GEMINI_API_KEY),
-                                   disabled=not GEMINI_API_KEY)
-            if GEMINI_API_KEY:
-                st.caption("When enabled, Gemini receives the message and ticket details. Remove sensitive information.")
-            else:
-                st.caption("Local rules are active. Configure a Gemini API key to enable AI triage.")
+            preferred = st.session_state.get("preferred_mode", modes[0])
+            mode = st.radio("Triage mode", modes, index=modes.index(preferred) if preferred in modes else 0,
+                            horizontal=True, disabled=len(modes) == 1)
+            if "Local ML" in modes:
+                st.caption("Local ML works offline. Every local prediction goes to human review.")
+            if GEMINI_API_KEY and "Local ML" in modes:
+                st.caption("Auto tries Local ML first and may send difficult or repeat requests to Google. "
+                           "Gemini sends requests directly to Google.")
+            elif GEMINI_API_KEY:
+                st.caption("Gemini sends ticket details to Google.")
             submit = st.form_submit_button("Run triage and save", type="primary",
                                            icon=":material/arrow_forward:", width="stretch")
         if submit:
+            st.session_state.preferred_mode = mode
             if not message.strip():
                 st.error("Enter a message before running triage.")
                 return
             details = {"customer_tier": tier, "channel": channel, "previous_tickets": previous}
             with st.spinner("Checking the ticket and support policies…"):
-                result = run_triage_agent(message.strip(), details, use_gemini=use_gemini)
+                result = run_triage_agent(message.strip(), details, mode=mode,
+                                          session=st.session_state.gemini)
                 ticket_id = store.create(message, details, result)
             navigate("Ticket queue", ticket_id)
             st.rerun()
@@ -106,7 +135,7 @@ def new_ticket(store):
                 "P2": "General questions, profile changes and routine requests.",
             }[priority])
         st.divider()
-        st.caption("Critical tickets and scores below 60% go to human review. Local scores are rule estimates.")
+        st.caption("All Local ML suggestions, critical tickets and scores below 60% go to human review.")
 
 
 def show_rows(rows):
@@ -146,7 +175,8 @@ def dashboard(store):
         st.subheader("Tickets by category")
         totals = Counter(r["category"].title() for r in rows)
         st.bar_chart([{"Category": k, "Tickets": v} for k, v in totals.items()],
-                     x="Category", y="Tickets", color="#116B60", height=240, horizontal=True)
+                     x="Category", y="Tickets", color=st.get_option("theme.primaryColor") or "#1D4ED8",
+                     height=240, horizontal=True)
     with statuses:
         st.subheader("Status breakdown")
         for status in STATUSES:
@@ -192,18 +222,42 @@ def ticket_details(store, ticket_id):
     st.button("Back to queue", icon=":material/arrow_back:", type="tertiary",
               on_click=navigate, args=("Ticket queue",))
     st.title(f"{ticket_code(ticket_id)} · {ticket['category'].title()}")
+    usage = result.get("usage")
     engine = "Local rules" if result["model_used"].startswith("fallback_") else "Gemini"
+    if result["model_used"] == "local_ml":
+        engine = "Local ML"
+    elif usage and usage["route"] == "Cache":
+        engine = "Gemini · cached decision"
     st.caption(f"{metadata['customer_tier'].title()} · {metadata['channel'].title()} · "
                f"{metadata['previous_tickets']} previous tickets · {engine}")
     st.text(ticket["message"])
-    if result["model_used"] == "fallback_rule_based_after_error":
+    if usage:
+        total = usage["total_tokens"]
+        tokens = f"{total:,} reported tokens" if total is not None else "Token count unavailable"
+        st.caption(f"{usage['mode']} mode · {usage['attempts']} API attempts · {tokens}")
+        if usage.get("auto_reason"):
+            st.caption(f"Auto · {usage['auto_reason']}")
+        if usage["route"] == "Fallback":
+            code = usage["errors"][-1]
+            prefix = "" if code == "local_ml" else f"{code} · "
+            st.warning(f"{prefix}{ERROR_MESSAGES[code]} {engine} handled this ticket.")
+        if any(event["name"] == "priority_override" for event in result["reasoning_trace"]):
+            st.info("Local rules raised the priority to P0 for immediate review.")
+    elif result["model_used"] == "fallback_rule_based_after_error":
         st.warning("Gemini was unavailable or returned an invalid result. Local rules handled this ticket.")
     if ticket["status"] == "Needs review":
         st.warning("Human review requested. No external notification has been sent.")
     first, second, third = st.columns(3)
     first.metric("Priority", ticket["priority"], border=True)
-    second.metric("Confidence", f"{result['confidence']:.0%}", border=True,
-                  help="Heuristic or model estimate, not a calibrated probability.")
+    if result.get("comparison"):
+        raw, rules = result["comparison"]["model"], result["comparison"]["rules"]
+        second.metric("Model and rules", "Agree" if raw == rules else "Differ", border=True,
+                      help="Compares category and priority. Agreement does not guarantee correctness.")
+        st.caption(f"Local ML · {raw['category'].title()} / {raw['priority']}   |   "
+                   f"Local rules · {rules['category'].title()} / {rules['priority']}")
+    else:
+        second.metric("Confidence", f"{result['confidence']:.0%}", border=True,
+                      help="Heuristic or model estimate, not a calibrated probability.")
     third.metric("Status", ticket["status"], border=True)
     main, aside = st.columns([1.5, 1], gap="large")
     with main:
@@ -248,19 +302,77 @@ def ticket_details(store, ticket_id):
             st.text(event["note"])
 
 
+def api_usage(store):
+    st.title("API usage")
+    st.caption("Based on saved tickets in this workspace. Google's project quota covers other apps and keys too.")
+    limits = st.session_state.gemini.limits
+    st.caption(f"Rolling limits per minute · {limits.user_rpm} per user or anonymous session "
+               f"· {limits.app_rpm} across this app process")
+    rows = store.usage_history()
+    if not rows:
+        st.info("Create a new ticket to see usage. Earlier tickets without usage data are excluded.")
+        return
+    counts = Counter(row["route"] for row in rows)
+    attempts = sum(row["attempts"] for row in rows)
+    errors = Counter(code for row in rows for code in row["errors"])
+    total = sum(row["total_tokens"] or 0 for row in rows)
+    for column, (label, value) in zip(st.columns(4), [
+        ("API attempts", attempts), ("Reported tokens", total),
+        ("Cache hits", counts["Cache"]), ("Fallbacks", counts["Fallback"]),
+    ]):
+        column.metric(label, f"{value:,}", border=True)
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.subheader("Decision source")
+        for route in ("Local ML", "Gemini", "Cache", "Fallback", "Local"):
+            if route == "Local" and not counts[route]:
+                continue
+            label = "Local rules" if route == "Local" else route
+            st.progress(counts[route] / len(rows), text=f"{label} · {counts[route]}")
+    with right:
+        st.subheader("Token breakdown")
+        for label, key in [("Input", "input_tokens"), ("Output", "output_tokens"),
+                           ("Thinking", "thinking_tokens")]:
+            st.write(f"{label} · **{sum(row[key] or 0 for row in rows):,}**")
+        unknown = attempts - sum(bool(row["attempts"]) and row["total_tokens"] is not None for row in rows)
+        st.caption(f"{unknown} attempts without reported totals. Missing counts are excluded.")
+    if errors:
+        with st.expander("Errors and limits, including recovered retries", expanded=True):
+            for code, count in errors.most_common():
+                st.write(f"**{count} × {code}** · {ERROR_MESSAGES[code]}")
+    st.subheader("Ticket activity")
+    st.dataframe([{
+        "Ticket": ticket_code(row["id"]), "UTC": row["created"][:16].replace("T", " "),
+        "Mode": row["mode"], "Source": row["route"], "Attempts": row["attempts"],
+        "Input": row["input_tokens"], "Output": row["output_tokens"],
+        "Thinking": row["thinking_tokens"], "Total": row["total_tokens"],
+        "Errors": ", ".join(row["errors"]),
+    } for row in rows], hide_index=True, width="stretch")
+    st.caption("Every submission saves a separate ticket. Identical messages and metadata can reuse a "
+               "Gemini decision in this session for 10 minutes.")
+
+
 def evaluation():
     st.title("Evaluation")
     st.caption("Offline comparison against the labelled examples. No Gemini requests or tickets are created.")
-    rows = evaluate()
+    try:
+        rows = evaluate(load_models())
+    except ModelUnavailable:
+        rows = evaluate()
+        st.caption("Local ML is unavailable. Showing the offline rules comparison.")
     if not rows:
         st.info("No labelled examples available.")
         return
-    for column, key in zip(st.columns(3), ["Baseline", "Local rules", "Action matched"]):
+    keys = ["Baseline", "Local rules"]
+    if "Local ML" in rows[0]:
+        keys.append("Local ML")
+    keys.append("Action matched")
+    for column, key in zip(st.columns(len(keys)), keys):
         correct = sum(row[key] if key == "Action matched" else row[key] == row["Expected"]
                       for row in rows)
         column.metric(key, f"{correct} / {len(rows)}", border=True)
-    st.write("Baseline and local scores require both category and priority to match. "
-             "The last score checks the local recommendation separately.")
+    st.write("Scores require both category and priority to match. Local ML shows the raw prediction "
+             "before any priority override. Action matched checks the rule-based recommendation.")
     st.dataframe(rows, hide_index=True, width="stretch", height="content")
     st.caption("These examples informed the rules. Use independent tickets to estimate real-world performance.")
 
@@ -278,6 +390,8 @@ def main():
         navigate("New ticket")
     if "store" not in st.session_state:
         st.session_state.store = TicketStore(DB_PATH)
+    if "gemini" not in st.session_state:
+        st.session_state.gemini = GeminiSession(request_limits(), st.user.get("sub"))
     store = st.session_state.store
     sidebar()
     if st.session_state.ticket_id is not None:
@@ -286,6 +400,8 @@ def main():
         new_ticket(store)
     elif st.session_state.page == "Dashboard":
         dashboard(store)
+    elif st.session_state.page == "API usage":
+        api_usage(store)
     elif st.session_state.page == "Evaluation":
         evaluation()
     else:
