@@ -20,6 +20,7 @@ class PostgresTests(unittest.TestCase):
             db.save_draft(db.get(number), "Thanks for writing.", result["usage"])
             db.update(number, 4, "Resolved", "Delivered")
         with closing(TicketStore(postgres_url=url, actor="tester")) as db:
+            self.assertEqual(db.execute("SELECT current_schema() AS name").fetchone()["name"], "smart_ticket")
             saved = db.get(number)
             self.assertEqual(saved["status"], "Resolved")
             self.assertEqual(saved["draft"], "Thanks for writing.")

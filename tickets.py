@@ -90,8 +90,16 @@ class TicketStore:
         """
         with self.transaction():
             if self.postgres:
-                self.execute("CREATE SCHEMA IF NOT EXISTS smart_ticket")
                 self.execute("SET search_path TO smart_ticket")
+                # A pre-provisioned deployment can run with data access only.
+                existing = self.execute("""
+                    SELECT count(*) AS found FROM information_schema.tables
+                    WHERE table_schema='smart_ticket'
+                    AND table_name IN ('tickets', 'activity', 'responses', 'reviews', 'drafts')
+                """).fetchone()
+                if existing["found"] == 5:
+                    return
+                self.execute("CREATE SCHEMA IF NOT EXISTS smart_ticket")
                 definition = definition.replace("id INTEGER PRIMARY KEY,", "id SERIAL PRIMARY KEY,")
             for statement in definition.split(";"):
                 if statement.strip():
