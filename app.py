@@ -1,7 +1,7 @@
 """Streamlit support workspace."""
 import json
 import os
-import sqlite3
+from contextlib import closing
 from collections import Counter
 
 import streamlit as st
@@ -10,16 +10,21 @@ from agent import CATEGORIES, GEMINI_API_KEY, PRIORITIES, run_triage_agent
 from evaluation import evaluate, examples
 from gemini_runtime import ERROR_MESSAGES, GeminiSession, RequestLimits
 from ml.predict import ModelUnavailable, load_models
-from tickets import STATUSES, TicketStore
+from tickets import STATUSES, STORAGE_ERRORS, TicketStore
+from tools import lookup_policy_tool
+from workspace import identify, performance, reply_panel, review_panel, sign_out
 
 st.set_page_config(page_title="Smart Ticket · Support", page_icon=":material/confirmation_number:",
                    layout="wide")
 
 DB_PATH = os.getenv("TICKET_DB_PATH", "").strip() or ":memory:"
+POSTGRES_URL = os.getenv("TICKET_DATABASE_URL", "").strip()
+PRIVATE = bool(POSTGRES_URL or DB_PATH != ":memory:" or os.getenv("TICKET_USERS"))
 PAGES = {
     "New ticket": "add_circle",
     "Dashboard": "space_dashboard",
     "Ticket queue": "inbox",
+    "Analytics": "timeline",
     "API usage": "monitoring",
     "Evaluation": "science",
 }
@@ -48,23 +53,30 @@ def navigate(page, ticket_id=None):
     st.session_state.ticket_id = ticket_id
 
 
-def sidebar():
+def sidebar(store):
     with st.sidebar:
         st.subheader(":primary[:material/confirmation_number:] Smart Ticket")
         st.caption("SUPPORT WORKSPACE")
         with st.container(key="navigation"):
             for name, icon in PAGES.items():
+                if name in ("API usage", "Evaluation") and store.role != "admin":
+                    continue
                 active = st.session_state.page == name
                 st.button(name, icon=f":material/{icon}:", width="stretch",
                           type="primary" if active else "tertiary",
                           on_click=navigate, args=(name,))
         st.divider()
-        if DB_PATH == ":memory:":
+        if PRIVATE:
+            st.text(f"{store.actor} · {store.role.title()}")
+            st.button("Sign out", on_click=sign_out, icon=":material/logout:")
+        if POSTGRES_URL:
+            st.markdown("**:material/database: Private PostgreSQL**")
+        elif DB_PATH == ":memory:":
             st.markdown("**:material/lock: Session only**")
             st.caption("Tickets disappear when the session ends. Download results to keep a copy.")
         else:
-            st.markdown("**:material/database: Shared SQLite file**")
-            st.caption("Everyone with access to this app can view and edit saved tickets.")
+            st.markdown("**:material/database: Private SQLite file**")
+            st.caption("Signed-in teammates share the saved ticket queue.")
         st.caption("Replies are drafts. Review flags stay in this workspace.")
 
 
@@ -121,7 +133,7 @@ def new_ticket(store):
             details = {"customer_tier": tier, "channel": channel, "previous_tickets": previous}
             with st.spinner("Checking the ticket and support policies…"):
                 result = run_triage_agent(message.strip(), details, mode=mode,
-                                          session=st.session_state.gemini)
+                                          session=st.session_state.gemini, approved=store.approved())
                 ticket_id = store.create(message, details, result)
             navigate("Ticket queue", ticket_id)
             st.rerun()
@@ -231,6 +243,10 @@ def ticket_details(store, ticket_id):
     st.caption(f"{metadata['customer_tier'].title()} · {metadata['channel'].title()} · "
                f"{metadata['previous_tickets']} previous tickets · {engine}")
     st.text(ticket["message"])
+    if ticket["review"]:
+        st.caption(f"Original suggestion · {result['category'].title()} / {result['priority']}")
+    if match := result.get("learned_from"):
+        st.info(f"Used approved example {ticket_code(match['ticket_id'])} · {match['similarity']:.0%} text similarity.")
     if usage:
         total = usage["total_tokens"]
         tokens = f"{total:,} reported tokens" if total is not None else "Token count unavailable"
@@ -266,8 +282,7 @@ def ticket_details(store, ticket_id):
         st.caption(f"Suggested team · {policy['owner']}")
         st.write(policy["rule"])
         st.caption(policy["sla"])
-        st.subheader("Reply draft")
-        st.text(tools["draft_acknowledgement_tool"]["draft_message"])
+        reply_panel(store, ticket)
         match = tools["search_similar_ticket_tool"]["best_match"]
         with st.expander("Similar case from sample history"):
             if match:
@@ -296,6 +311,7 @@ def ticket_details(store, ticket_id):
                     st.error(str(exc))
                 else:
                     st.rerun()
+        review_panel(store, ticket)
         st.subheader("Activity")
         for event in ticket["activity"]:
             st.caption(f"{event['changed'][:16].replace('T', ' ')} UTC · {event['status']}")
@@ -303,6 +319,7 @@ def ticket_details(store, ticket_id):
 
 
 def api_usage(store):
+    store.require_admin()
     st.title("API usage")
     st.caption("Based on saved tickets in this workspace. Google's project quota covers other apps and keys too.")
     limits = st.session_state.gemini.limits
@@ -317,7 +334,7 @@ def api_usage(store):
     errors = Counter(code for row in rows for code in row["errors"])
     total = sum(row["total_tokens"] or 0 for row in rows)
     for column, (label, value) in zip(st.columns(4), [
-        ("API attempts", attempts), ("Reported tokens", total),
+        ("API attempts", attempts), ("Tokens", total),
         ("Cache hits", counts["Cache"]), ("Fallbacks", counts["Fallback"]),
     ]):
         column.metric(label, f"{value:,}", border=True)
@@ -348,7 +365,7 @@ def api_usage(store):
         "Thinking": row["thinking_tokens"], "Total": row["total_tokens"],
         "Errors": ", ".join(row["errors"]),
     } for row in rows], hide_index=True, width="stretch")
-    st.caption("Every submission saves a separate ticket. Identical messages and metadata can reuse a "
+    st.caption("Tokens include reported usage only. Reply requests are separate rows. Every submission saves a separate ticket. Identical messages and metadata can reuse a "
                "Gemini decision in this session for 10 minutes.")
 
 
@@ -377,6 +394,29 @@ def evaluation():
     st.caption("These examples informed the rules. Use independent tickets to estimate real-world performance.")
 
 
+def render(store):
+    if "page" not in st.session_state:
+        navigate("New ticket")
+    if "gemini" not in st.session_state:
+        st.session_state.gemini = GeminiSession(request_limits(), store.actor if PRIVATE else None)
+    sidebar(store)
+    page = st.session_state.page
+    if st.session_state.ticket_id is not None:
+        ticket_details(store, st.session_state.ticket_id)
+    elif page == "New ticket":
+        new_ticket(store)
+    elif page == "Dashboard":
+        dashboard(store)
+    elif page == "Analytics":
+        performance(store)
+    elif page == "API usage" and store.role == "admin":
+        api_usage(store)
+    elif page == "Evaluation" and store.role == "admin":
+        evaluation()
+    else:
+        queue(store)
+
+
 def main():
     st.html("""<style>
         .stMainBlockContainer {max-width: 1240px; padding-top: 3.75rem;}
@@ -386,30 +426,19 @@ def main():
         h1 {letter-spacing: -.035em;}
         [data-testid="stText"] {font-family: inherit; overflow-wrap: anywhere;}
     </style>""")
-    if "page" not in st.session_state:
-        navigate("New ticket")
-    if "store" not in st.session_state:
-        st.session_state.store = TicketStore(DB_PATH)
-    if "gemini" not in st.session_state:
-        st.session_state.gemini = GeminiSession(request_limits(), st.user.get("sub"))
-    store = st.session_state.store
-    sidebar()
-    if st.session_state.ticket_id is not None:
-        ticket_details(store, st.session_state.ticket_id)
-    elif st.session_state.page == "New ticket":
-        new_ticket(store)
-    elif st.session_state.page == "Dashboard":
-        dashboard(store)
-    elif st.session_state.page == "API usage":
-        api_usage(store)
-    elif st.session_state.page == "Evaluation":
-        evaluation()
+    actor, role = identify(PRIVATE)
+    if POSTGRES_URL or DB_PATH != ":memory:":
+        with closing(TicketStore(DB_PATH, actor=actor, role=role, postgres_url=POSTGRES_URL)) as store:
+            render(store)
     else:
-        queue(store)
+        if "store" not in st.session_state:
+            st.session_state.store = TicketStore(actor=actor, role=role)
+        st.session_state.store.role = role
+        render(st.session_state.store)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except sqlite3.Error:
-        st.error("Ticket storage is unavailable. Check the configured database path and file permissions.")
+    except STORAGE_ERRORS:
+        st.error("Ticket storage is unavailable. Check the database settings, driver and permissions.")

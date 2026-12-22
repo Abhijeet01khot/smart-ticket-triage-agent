@@ -7,31 +7,37 @@ from datetime import datetime
 # In a real product, this could come from database, CRM, policy docs, or internal APIs.
 POLICY_KNOWLEDGE_BASE = {
     "billing": {
+        "hours": 2,
         "sla": "Billing-related issues should receive a first response within 2 business hours.",
         "owner": "Finance Support Team",
         "rule": "Payment deducted, refund, failed payment, invoice, and duplicate charge issues must be checked with transaction details."
     },
     "technical": {
+        "hours": 4,
         "sla": "Technical issues should receive a first response within 4 business hours.",
         "owner": "Technical Support Team",
         "rule": "App crash, login error, broken feature, and system downtime issues must include device/app/browser details."
     },
     "account": {
+        "hours": 2,
         "sla": "Account access issues should receive a first response within 2 business hours.",
         "owner": "Account Recovery Team",
         "rule": "Blocked accounts, password reset failures, suspicious login, and verification problems require identity verification."
     },
     "delivery": {
+        "hours": 6,
         "sla": "Delivery or service delay issues should receive a first response within 6 business hours.",
         "owner": "Operations Team",
         "rule": "Delayed delivery, missed appointment, and service not completed issues require order/service ID."
     },
     "refund": {
+        "hours": 3,
         "sla": "Refund and cancellation issues should receive a first response within 3 business hours.",
         "owner": "Refund Desk",
         "rule": "Refund requests must be checked against payment status, cancellation window, and service completion status."
     },
     "general": {
+        "hours": 8,
         "sla": "General questions should receive a first response within 1 business day.",
         "owner": "Customer Support Team",
         "rule": "General requests can be handled by standard support unless they include money, security, or service disruption."

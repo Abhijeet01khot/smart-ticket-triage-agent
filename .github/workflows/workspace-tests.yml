@@ -1,0 +1,25 @@
+name: Workspace tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Start disposable PostgreSQL with local peer login and TLS
+        run: |
+          sudo systemctl start postgresql
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE ticket_ci LOGIN PASSWORD '$password'"
+          sudo -u postgres createdb --owner=ticket_ci ticket_ci
+          echo "TRIAGE_TEST_POSTGRES=postgresql://ticket_ci:$password@127.0.0.1/ticket_ci" >> "$GITHUB_ENV"
+      - run: python -m unittest discover -s tests -v
