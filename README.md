@@ -1,412 +1,87 @@
 # Smart Ticket Triage Agent
 
-AI/ML Engineer Project.
+A Streamlit workspace for classifying support requests, reviewing urgent cases and tracking work through resolution. Try the ten included examples without an API key.
 
-This project implements an agentic support-ticket triage system. It takes a free-text complaint, request, or support ticket and returns a structured triage decision with visible reasoning and real callable tools.
+[Repository](https://github.com/Abhijeet01khot/smart-ticket-triage-agent) · [Hosted demo](https://smart-ticket-triage-agent.streamlit.app/) (may run an earlier version)
 
----
+## Run locally
 
-## Live Demo
+From the repository root, use Python 3.11 or newer. On Windows with PowerShell, run the following commands. Skip the first command if you already have a working virtual environment.
 
-Streamlit app: https://smart-ticket-triage-agent.streamlit.app/
-
-Note: The live demo runs using fallback mode unless a valid Gemini API key is configured securely in the deployment environment.
-
-## Problem Statement
-
-The system accepts:
-
-- Free-text ticket input
-- Optional metadata such as customer tier, source channel, and previous ticket count
-
-It returns a structured output:
-
-```json
-{
-  "category": "billing",
-  "priority": "P1",
-  "next_tool": "lookup_policy_tool",
-  "reasoning": "The user reports a payment deduction issue, which belongs to billing and needs quick support.",
-  "why": "Money-related issues should be handled quickly because the user is financially affected."
-}
-```
-
----
-
-## Categories
-
-The agent classifies tickets into six categories:
-
-1. Billing
-2. Technical
-3. Account
-4. Delivery
-5. Refund
-6. General
-
----
-
-## Priority Scheme
-
-| Priority | Meaning |
-|---|---|
-| P0 | Critical issue that needs immediate human attention, such as fraud, security risk, complete outage, or severe customer impact |
-| P1 | Important issue that should be handled quickly, such as payment deducted, account blocked, repeated failure, or delayed service |
-| P2 | Normal request or low-risk issue, such as a general question, plan information, or simple update request |
-
----
-
-## Implemented Tools
-
-The assignment required at least three callable tools. This project implements four real Python tools.
-
-### 1. `lookup_policy_tool`
-
-Looks up the internal handling policy for the selected ticket category.
-
-Returns:
-
-- SLA
-- Responsible team
-- Handling rule
-
-### 2. `search_similar_ticket_tool`
-
-Searches a mock database of past tickets and returns the most similar previous case.
-
-For this 24-hour assignment version, similarity is calculated using simple word overlap.
-
-### 3. `draft_acknowledgement_tool`
-
-Creates a customer-facing acknowledgement draft based on the ticket category and priority.
-
-### 4. `human_escalation_tool`
-
-Stretch feature.
-
-Escalates tickets to a human support lead when:
-
-- Priority is P0
-- Confidence is below 0.60
-- The agent selects human escalation as the next tool
-
----
-
-## Reasoning Trace
-
-Every decision includes a visible reasoning trace.
-
-The trace shows:
-
-1. Input received
-2. LLM or fallback decision
-3. Triage decision created
-4. Policy lookup tool call
-5. Similar ticket search tool call
-6. Acknowledgement draft tool call
-7. Human escalation tool call, if required
-
-The Streamlit UI displays this trace step by step using expandable sections.
-
----
-
-## Tech Stack
-
-- Python
-- Streamlit
-- Google Gemini API
-- python-dotenv
-- Git and GitHub
-
----
-
-## Project Structure
-
-```text
-potens-intern-aiml-abhijeet-khot/
-│
-├── app.py
-├── agent.py
-├── tools.py
-├── baseline.py
-├── requirements.txt
-├── README.md
-├── .env.example
-├── .gitignore
-│
-└── examples/
-    ├── example_01.json
-    ├── example_02.json
-    ├── example_03.json
-    ├── example_04.json
-    ├── example_05.json
-    ├── example_06.json
-    ├── example_07.json
-    ├── example_08.json
-    ├── example_09.json
-    └── example_10.json
-```
-
----
-
-## How to Run Locally
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/Abhijeet01khot/potens-intern-aiml-abhijeet-khot.git
-cd potens-intern-aiml-abhijeet-khot
-```
-
-
-### 2. Create virtual environment
-
-```bash
+```powershell
 python -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-### 3. Activate virtual environment
+On macOS or Linux, replace `.\venv\Scripts\python.exe` with `venv/bin/python`. Open the local address Streamlit prints.
 
-For Windows PowerShell:
+## Try a complete review
 
-```bash
-.\venv\Scripts\Activate.ps1
+1. On **New ticket**, choose **Website outage**. Turn off **Use Gemini** for a repeatable local result.
+2. Select **Run triage and save**. The local classifier assigns Technical, P0 and Needs review. Inspect the suggested team, response target, reply draft and tool activity.
+3. Change the status to **In progress**, add an internal note and select **Save update**. Add another note to resolve the ticket once service is restored.
+4. Open **Dashboard** to check the counts. Search by ID or message in **Ticket queue**, open the ticket and change its status again to reopen it.
+5. Use **Evaluation** to compare local rules with the original keyword baseline. Evaluation leaves the queue untouched.
+
+## Configuration and data
+
+The app reads environment variables or a local `.env` file. Use `.env.example` as a reference. Restart Streamlit after changing settings.
+
+| Variable | Default | Behaviour |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Empty | Enables the Gemini toggle. When enabled, the message, tier, channel and previous ticket count go to Gemini. |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | Select a model available to your account. A failed request or invalid decision falls back to local rules. |
+| `TICKET_DB_PATH` | `:memory:` | Creates a separate SQLite database per Streamlit session. Ending the session loses its tickets. |
+
+**Persistent local use.** Set `TICKET_DB_PATH=tickets.sqlite3` to keep tickets between runs. SQLite stores messages, metadata, original results and activity notes in plain text. Every visitor to that instance can view and edit the same queue. Keep file storage on a trusted private instance. Leave this variable unset on a public demo. There is no authentication or tenant isolation for shared storage.
+
+**Exports.** The JSON download contains the original decision, message, metadata and tool activity. Later status changes and internal notes remain in the workspace. Use fictional data for demos and keep credentials and ticket exports out of Git.
+
+## Triage behaviour
+
+The agent assigns one of six categories (billing, technical, account, delivery, refund or general) and one priority.
+
+| Priority | Handling | Typical example |
+| --- | --- | --- |
+| P0 | Immediate human review | Compromised account or complete outage |
+| P1 | Prompt follow-up | Payment deducted or access blocked |
+| P2 | Routine request | Pricing or profile update |
+
+Gemini can use the optional metadata. Local rules rely on the message alone. Scores are estimates. A P0 decision, score below 0.60 or explicit escalation recommendation starts a ticket in **Needs review**.
+
+Python always looks up the sample policy, checks six sample resolutions using keyword overlap and drafts an acknowledgement. The `next_tool` field records the recommended action. A review flag stays in the queue. Agents must send replies and contact teams separately. Policy deadlines are reference targets only.
+
+## Evaluation and tests
+
+```powershell
+.\venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-If script execution is blocked, run:
+The tests exercise the local classifier, mocked model responses, SQLite history, session isolation and Streamlit interactions. No live Gemini key is needed.
 
-```bash
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-```
+On the ten bundled examples the baseline matches category and priority together on 7/10 cases and the updated local rules match on 10/10. The recommended action matches on 10/10. These are regression checks on examples used to develop the rules. Measure generalisation on a separate labelled set before relying on the classifier.
 
-Then activate again:
+## Project map
 
-```bash
-.\venv\Scripts\Activate.ps1
-```
+| Path | Responsibility |
+| --- | --- |
+| `app.py`, `.streamlit/config.toml` | Streamlit screens and theme |
+| `agent.py` | Gemini integration, decision validation, local rules and tool orchestration |
+| `tools.py` | Sample policies, historical matches, reply templates and review flags |
+| `tickets.py` | SQLite persistence and versioned activity history |
+| `baseline.py`, `evaluation.py`, `examples/` | Offline comparison and labelled examples |
+| `tests/` | Automated checks |
 
-### 4. Install dependencies
+## Roadmap
 
-```bash
-pip install -r requirements.txt
-```
+- **Support operations** — authenticated users, role-based access, shared PostgreSQL storage, assignments and deadline alerts.
+- **AI assistance** — summaries, multilingual replies and retrieval from approved policies and resolved tickets, with references.
+- **Evaluation** — independent test data, critical-ticket recall, latency and cost measurements before introducing more agents.
 
-Note: `requirements.txt` is intentionally kept minimal for Streamlit Cloud deployment. It includes only the direct dependencies needed to run the app.
+## Original assignment notes
 
-### 5. Add environment variable
-
-Create a `.env` file in the root folder:
-
-```env
-GEMINI_API_KEY=your_actual_gemini_api_key_here
-```
-
-A sample file is provided as `.env.example`.
-
-### 6. Run the app
-
-```bash
-streamlit run app.py
-```
-
-Open the local URL shown in the terminal. Usually it is:
-
-```text
-http://localhost:8501
-```
-
----
-
-## Deployment
-
-The app is deployed on Streamlit Community Cloud.
-
-Live demo:
-
-```text
-https://smart-ticket-triage-agent.streamlit.app/
-```
-
-Deployment settings:
-
-```text
-Repository: Abhijeet01khot/potens-intern-aiml-abhijeet-khot
-Branch: master
-Main file path: app.py
-```
-
-`requirements.txt` was simplified to direct dependencies only so Streamlit Cloud can resolve packages reliably.
-
-## How the Agent Works
-
-The system follows this flow:
-
-1. User enters a ticket and optional metadata.
-2. If a valid Gemini API key is configured, the agent can send the ticket to Gemini for classification.
-3. If no API key is configured, the fallback triage mode returns structured JSON with category, priority, confidence, next tool, reasoning, and why.
-4. Python executes real callable tools.
-5. Tool outputs are attached to the final response.
-6. A visible reasoning trace is shown in the UI.
-7. If the issue is critical or low-confidence, the human escalation tool is triggered.
-
----
-
-## Fallback Mode
-
-If the Gemini API key is missing or unavailable, the system still works using a fallback rule-based triage path.
-
-This was added so the reviewer can still test the project even without configuring an API key.
-
-The fallback mode is not the main intelligence layer, but it keeps the demo reliable.
-
----
-
-## Example Tickets
-
-### Example 1
-
-Input:
-
-```text
-My payment was deducted but my order is not showing in the app.
-```
-
-Expected:
-
-```json
-{
-  "category": "billing",
-  "priority": "P1"
-}
-```
-
-### Example 2
-
-Input:
-
-```text
-I think my account is hacked and someone changed my email.
-```
-
-Expected:
-
-```json
-{
-  "category": "account",
-  "priority": "P0"
-}
-```
-
-### Example 3
-
-Input:
-
-```text
-Can you tell me the available plans and pricing?
-```
-
-Expected:
-
-```json
-{
-  "category": "general",
-  "priority": "P2"
-}
-```
-
-More examples are available in the `/examples` folder.
-
----
-
-## Baseline Comparison
-
-The project includes a simple baseline classifier in `baseline.py`.
-
-The baseline uses basic keyword checks and does not:
-
-- Call tools
-- Produce a full reasoning trace
-- Draft acknowledgement messages
-- Escalate low-confidence cases
-
-The agentic version is better because it combines model judgment, structured output, tool execution, and visible traceability.
-
----
-
-## Design Decisions
-
-### 1. Customer support triage domain
-
-I chose customer support ticket triage because it is practical, easy to test, and close to real business workflows.
-
-### 2. Six categories only
-
-I limited the system to six categories so the output remains focused and reliable.
-
-### 3. P0 / P1 / P2 priority scheme
-
-The priority scheme is simple enough for a 24-hour assignment but still reflects real support operations.
-
-### 4. Tool execution outside the LLM
-
-The LLM decides the triage result, but Python functions execute the actual tools.
-
-This avoids fake tool calling and makes the flow easier to audit.
-
-### 5. Fallback mode
-
-A fallback path was added because API keys can fail during review.
-
-The app still runs from a clean clone even without the Gemini API key.
-
----
-
-## What Works
-
-- Free-text ticket input
-- Optional metadata input
-- Structured output
-- Six-category classification
-- P0 / P1 / P2 priority assignment
-- Four real callable tools
-- Visible reasoning trace
-- Streamlit UI
-- Streamlit Cloud live demo
-- Ten example test inputs
-- Fallback mode when Gemini API is unavailable
-- Basic baseline comparison
-
----
-
-## What Is Broken or Unfinished
-
-- The similar ticket search uses simple word overlap instead of embeddings.
-- The mock policy database is hardcoded.
-- The past ticket database is hardcoded.
-- The baseline comparison is implemented in code but not visualised as a full evaluation dashboard.
-- The system is not connected to a real CRM, database, or ticketing tool.
-- The reasoning trace is a transparent operational trace, not hidden chain-of-thought from the model.
-- Gemini API integration is implemented, but the submitted repository does not include a real API key. Reviewers can add their own key in `.env`, or use the fallback mode.
-- `requirements.txt` is intentionally minimal for deployment reliability instead of being a full `pip freeze` export.
-
----
-
-## What I Would Build Next
-
-Given more time, I would add:
-
-1. Embedding-based similar ticket search using FAISS or Chroma.
-2. A real database for tickets, policies, and previous resolutions.
-3. Authentication for support agents.
-4. A dashboard showing baseline vs agent performance on all examples.
-5. Human review workflow for P0 and low-confidence tickets.
-6. Unit tests for every tool.
-7. Export to CSV or JSON for operations teams.
-8. More production-ready deployment with authentication, monitoring, and secure secret management.
-
----
-
-## AI Use Log
+### AI Use Log
 
 ### ChatGPT
 
@@ -442,5 +117,5 @@ Abhijeet Khot
 Repository name:
 
 ```text
-potens-intern-aiml-abhijeet-khot
+smart-ticket-triage-agent
 ```

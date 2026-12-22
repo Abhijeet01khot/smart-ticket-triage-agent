@@ -1,3 +1,4 @@
+import re
 from typing import Dict, List, Any
 from datetime import datetime
 
@@ -117,12 +118,19 @@ def search_similar_ticket_tool(ticket_text: str) -> Dict[str, Any]:
     Searches similar past tickets using simple word-overlap scoring.
     It is intentionally lightweight for the take-home assignment.
     """
-    query_words = set(ticket_text.lower().split())
+    def keywords(text):
+        ignored = {"a", "an", "and", "after", "but", "for", "from", "i", "in", "is",
+                   "it", "my", "not", "of", "on", "the", "to", "was", "with"}
+        return set(re.findall(r"\w+", text.lower())) - ignored
+
+    query_words = keywords(ticket_text)
     scored_tickets: List[Dict[str, Any]] = []
 
     for ticket in PAST_TICKETS:
-        ticket_words = set(ticket["text"].lower().split())
+        ticket_words = keywords(ticket["text"])
         overlap = len(query_words.intersection(ticket_words))
+        if not overlap:
+            continue
 
         scored_tickets.append({
             "id": ticket["id"],
@@ -134,14 +142,14 @@ def search_similar_ticket_tool(ticket_text: str) -> Dict[str, Any]:
         })
 
     scored_tickets.sort(key=lambda item: item["similarity_score"], reverse=True)
-    best_match = scored_tickets[0]
+    best_match = scored_tickets[0] if scored_tickets else None
 
     return {
         "tool_name": "search_similar_ticket_tool",
         "input": {"ticket_text": ticket_text},
         "output": {
             "best_match": best_match,
-            "note": "Similarity is based on word overlap for this 24-hour assignment version."
+            "note": "Keyword overlap with sample cases. Verify the match before using the resolution."
         },
         "called_at": datetime.now().isoformat(timespec="seconds")
     }
